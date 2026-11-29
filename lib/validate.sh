@@ -5,7 +5,7 @@
 
 # A: validate_name <name>          -> return 0 if valid
 validate_name() {
-    echo "TODO: validate_name"
+  [[ $1 == [a-zA-Z_]*([a-zA-Z0-9_]) ]]
 }
 
 # A: validate_type <value> <type>  -> type is int | str
