@@ -1,9 +1,19 @@
 #!/usr/bin/bash
-# File   : operations/drop_table.sh
-# Owner  : B
 # Purpose: Drop Table (data + metadata, with confirmation)
 
 drop_table() {
-    # $1 = table name (we are already inside the DB directory)
-    echo "TODO: drop_table"
+    read -p "Table name: " tb
+
+    if [[ ! -f $tb ]]; then
+        echo "Table not found"
+        return
+    fi
+
+    read -p "Are you sure you want to drop $tb (y/n)? " ans
+    if [[ $ans == [Yy] ]]; then
+        rm "$tb" ".${tb}_metadata"
+        echo "Table dropped"
+    else
+        echo "Cancelled"
+    fi
 }
