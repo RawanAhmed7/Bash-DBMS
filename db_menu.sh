@@ -3,6 +3,7 @@
 # Usage  : db_menu <path_to_db>
 
 OPS_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")/operations"
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/validate.sh"
 for f in "$OPS_DIR"/*.sh; do source "$f"; done
 
 db_menu() {
