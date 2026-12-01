@@ -1,6 +1,4 @@
 #!/usr/bin/bash
-# File   : db_menu.sh
-# Owner  : B
 # Purpose: Table menu shown after Connect To Database
 # Usage  : db_menu <path_to_db>
 
