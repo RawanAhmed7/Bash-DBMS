@@ -1,10 +1,9 @@
 #!/usr/bin/bash
-# File   : db_menu.sh
-# Owner  : B
 # Purpose: Table menu shown after Connect To Database
 # Usage  : db_menu <path_to_db>
 
 OPS_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")/operations"
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/validate.sh"
 for f in "$OPS_DIR"/*.sh; do source "$f"; done
 
 db_menu() {
