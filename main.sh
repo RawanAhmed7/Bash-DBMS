@@ -20,9 +20,9 @@ select opt in "Create Database" "List Databases" "Connect To Database" "Drop Dat
 do
     case $opt in
         "Create Database")    create_db ;;
-        "List Databases")      echo list_dbs ;;
-        "Connect To Database") echo connect_db ;;
-        "Drop Database")       echo drop_db ;;
+        "List Databases")       list_dbs ;;
+        "Connect To Database")  connect_db ;;
+        "Drop Database")  drop_db ;;
         "Exit") break ;;
         *) echo "Invalid choice" ;;
     esac
