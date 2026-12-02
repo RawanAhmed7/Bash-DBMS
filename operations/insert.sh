@@ -17,7 +17,7 @@ insert_into_table() {
         while true; do
             read -r -p "${names[i]} (${types[i]}): " v
             validate_type "$v" "${types[i]}" || { echo "Invalid ${types[i]} value"; continue; }
-            if [[ ${pks[i]} == Pk ]] && pk_exists "$t" $((i+1)) "$v"; then
+            if [[ ${pks[i]} == PK ]] && pk_exists "$t" $((i+1)) "$v"; then
                 echo "Primary key already exists"; continue
             fi
             break
