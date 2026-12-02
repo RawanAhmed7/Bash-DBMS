@@ -37,7 +37,7 @@ create_table() {
         pk=""
         if (( !pk_set )); then
             read -r -p "Make '$cname' the primary key? (y/n): " a
-            [[ $a == [yY] ]] && { pk="pk"; pk_set=1; }
+            [[ $a == [yY] ]] && { pk="Pk"; pk_set=1; }
         fi
         echo "$cname:$ctype:$pk" >> "$tmp"
     done
