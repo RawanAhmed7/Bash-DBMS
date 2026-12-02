@@ -36,9 +36,16 @@ create_table() {
 
         pk=""
         if (( !pk_set )); then
-            read -r -p "Make '$cname' the primary key? (y/n): " a
-            [[ $a == [yY] ]] && { pk="Pk"; pk_set=1; }
+            while true; do
+                read -r -p "Make '$cname' the primary key? (y/n): " a
+                case $a in
+                    [yY]) pk="PK"; pk_set=1; break ;;
+                    [nN]) break ;;
+                    *)    echo "Please answer y or n" ;;
+                esac
+            done
         fi
+
         echo "$cname:$ctype:$pk" >> "$tmp"
     done
 
