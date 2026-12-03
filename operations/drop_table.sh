@@ -3,6 +3,7 @@
 
 drop_table() {
     read -p "Table name: " tb
+    validate_name "$tb" || return
 
     if [[ ! -f $tb ]]; then
         echo "Table not found"

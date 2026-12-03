@@ -3,6 +3,7 @@
 
 update_table() {
     read -r -p "Table name: " tb
+    validate_name "$tb" || return
 
     if [[ ! -f $tb ]]; then
         echo "Table not found"
