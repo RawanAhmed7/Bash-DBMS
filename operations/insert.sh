@@ -2,8 +2,8 @@
 # Purpose: Insert a row (check datatype + PK uniqueness)
 
 insert_into_table() {
-    read -r -p "Table name: " t
-    validate_name "$t" || { echo "Table not found"; return; }
+    read -r -p "Table name: " t || return
+    validate_name "$t" || return
 
     local meta=".${t}_metadata"
     [[ -f $t && -f $meta ]] || { echo "Table '$t' not found"; return; }
@@ -15,7 +15,7 @@ insert_into_table() {
 
     for i in "${!names[@]}"; do
         while true; do
-            read -r -p "${names[i]} (${types[i]}): " v
+            read -r -p "${names[i]} (${types[i]}): " v || return
             validate_type "$v" "${types[i]}" || { echo "Invalid ${types[i]} value"; continue; }
             if [[ ${pks[i]} == PK ]] && pk_exists "$t" $((i+1)) "$v"; then
                 echo "Primary key already exists"; continue
