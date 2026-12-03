@@ -1,10 +1,9 @@
 #!/usr/bin/bash
-
 # Purpose: Create Table (ask name, columns, datatype, PK once)
 
 create_table() {
-    read -r -p "Table name: " t
-    validate_name "$t" || { echo "Invalid name"; return; }
+    read -r -p "Table name: " t || return
+    validate_name "$t" || return
 
     local meta=".${t}_metadata"
     if [[ -e $t || -e $meta ]]; then
@@ -12,32 +11,34 @@ create_table() {
         return
     fi
 
-    read -r -p "Number of columns: " n
-    [[ $n == +([0-9]) && $n -gt 0 ]] || { echo "Invalid number"; return; }
+    read -r -p "Number of columns: " n || return
+    [[ $n =~ ^[1-9][0-9]*$ ]] || { echo "Invalid number"; return; }
 
-    local i cname ctype pk a tmp pk_set=0 names=() old_ps3=$PS3
+    local PS3
+    local i cname ctype pk a tmp pk_set=0 names=()
     tmp=$(mktemp)
 
     for (( i=1; i<=n; i++ )); do
         while true; do
-            read -r -p "Column $i name: " cname
-            validate_name "$cname" || { echo "Invalid name"; continue; }
+            read -r -p "Column $i name: " cname || { rm -f "$tmp"; return; }
+            validate_name "$cname" || continue
             [[ " ${names[*]} " == *" $cname "* ]] && { echo "Duplicate column"; continue; }
             break
         done
         names+=("$cname")
 
         PS3="Type of $cname> "
+        ctype=""
         select ctype in int str; do
             [[ -n $ctype ]] && break
             echo "Invalid choice"
         done
-        PS3=$old_ps3
+        [[ -n $ctype ]] || { rm -f "$tmp"; return; }
 
         pk=""
         if (( !pk_set )); then
             while true; do
-                read -r -p "Make '$cname' the primary key? (y/n): " a
+                read -r -p "Make '$cname' the primary key? (y/n): " a || { rm -f "$tmp"; return; }
                 case $a in
                     [yY]) pk="PK"; pk_set=1; break ;;
                     [nN]) break ;;
