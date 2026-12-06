@@ -46,19 +46,8 @@ A lightweight database management system written entirely in Bash. Databases are
 | Zenity | Dialog windows | Graphical interface |
 | Perl | Loading the scripts into the GUI | Graphical interface |
 
-Installation on Debian or Ubuntu:
 
-```bash
-sudo apt install zenity perl bsdextrautils
-```
-
-Installation on Fedora:
-
-```bash
-sudo dnf install zenity perl util-linux
-```
-
-Installation on Red Hat Enterprise Linux, CentOS, Rocky Linux, and AlmaLinux:
+Installation on Red Hat Enterprise Linux
 
 ```bash
 sudo dnf install zenity perl util-linux
@@ -140,7 +129,8 @@ Both interfaces use the same scripts and the same `databases/` directory, so dat
 
 | Type | Accepted values |
 |------|-----------------|
-| `int` | Optional minus sign followed by digits, for example `42` or `-7` |
+| `int` | `0`, or an optional minus sign followed by digits with no leading zeros, for example `42`, `-7` or `0`. Values like `01` or `-0` are rejected |
+| `float` | An integer part (same rule as `int`, no leading zeros) with an optional fractional part after a dot, for example `3.14`, `-0.5` or `10`. Values like `.5`, `5.` or `01.5` are rejected |
 | `str` | Starts with a letter or digit; may contain letters, digits, spaces, `_`, `.`, `@`, and `-` |
 
 **Keys and NULL values**
