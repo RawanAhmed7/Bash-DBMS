@@ -146,4 +146,20 @@ Sample data used in the Select / Update / Delete tests:
 | 7.6 | List Tables | database with tables | Table names listed, metadata files hidden | `empty`, `students` | Pass | |
 | 7.7 | List Tables | no tables | Message | `No tables` | Pass | |
 
+## 8. Alter Table
 
+| # | Operation | Input | Expected | Actual | Result | Tester |
+|---|---|---|---|---|---|---|
+| 8.1 | Add column | `email`, str, value `x` | Column added, old rows get `x` | `Column 'email' (str) added`, every row ends with `:x` | Pass | |
+| 8.2 | Add column | `email`, str, Enter at value prompt | Old rows get NULL | Rows end with `:` (empty field) | Pass | |
+| 8.3 | Add column | empty table | No value prompt, column added | Column added, metadata `email:str:` | Pass | |
+| 8.4 | Add column | `age`, then `AGE` | Rejected (case insensitive), asks again | `Column '...' already exists` for both | Pass | |
+| 8.5 | Add column | `bad name`, then `select` | Rejected, asks again | Invalid name message, reserved word message | Pass | |
+| 8.6 | Add column | int column, values `abc` and `01` | Rejected, asks again | `Invalid int value` twice, then `7` accepted | Pass | |
+| 8.7 | Drop column(s) | `name,age`, confirm `y` | Both removed from metadata and rows | `Column(s) dropped`, only `id` left | Pass | |
+| 8.8 | Drop column(s) | `age`, confirm `n` | Nothing changed | `Cancelled`, files unchanged | Pass | |
+| 8.9 | Drop column(s) | the PK column `id` | Rejected | `Cannot drop the primary key column 'id'` | Pass | |
+| 8.10 | Drop column(s) | `xyz` / `age,age` | Rejected, nothing changed | `Column 'xyz' not found` / `Column 'age' is listed twice` | Pass | |
+| 8.11 | Drop column(s) | `name` (middle column) | Values stay aligned with headers | Rows `1:22`, `2:25` ..., metadata `id`, `age` | Pass | |
+| 8.12 | Rename table | `students` to `pupils` | Table and metadata renamed, menu continues with the new name | `Table 'students' renamed to 'pupils'` | Pass | |
+| 8.13 | Rename table | same name / existing table `OTHER` | Rejected | `The new name is the same...` / `Table 'other' already exists` | Pass | |
