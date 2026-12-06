@@ -41,9 +41,9 @@ validate_type() {
     local value=$1 type=$2
     [[ -z $value ]] && return 1
     case $type in
-        int) [[ $value =~ ^-?[0-9]+$ ]] ;;
+        int) [[ $value =~ ^(0|-?[1-9][0-9]*)$ ]] ;;
         str) [[ $value =~ ^[A-Za-z0-9][A-Za-z0-9_\ .@-]*$ ]] ;;
-        float) [[ $value =~ ^-?[0-9]+(\.[0-9]+)?$ ]] ;;
+        float) [[ $value =~ ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ ]] ;;
         *)   return 1 ;;
     esac
 }
