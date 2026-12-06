@@ -22,7 +22,7 @@ alter_add_column() {
 
     PS3="Type of $cname> "
     ctype=""
-    select ctype in int str; do
+    select ctype in int float str; do
         [[ -n $ctype ]] && break
         echo "Invalid choice"
     done
