@@ -43,6 +43,7 @@ validate_type() {
     case $type in
         int) [[ $value =~ ^-?[0-9]+$ ]] ;;
         str) [[ $value =~ ^[A-Za-z0-9][A-Za-z0-9_\ .@-]*$ ]] ;;
+        float) [[ $value =~ ^-?[0-9]+(\.[0-9]+)?$ ]] ;;
         *)   return 1 ;;
     esac
 }

@@ -103,8 +103,8 @@ read() {
             fi
             ;;
 
-        "Datatype (int/str): ")
-            answer=$(pick_one "$text" int str) || return 1
+                "Datatype ("*"): ")
+            answer=$(pick_one "$text" int float str) || return 1
             [[ -n $answer ]] || return 1
             ;;
 
