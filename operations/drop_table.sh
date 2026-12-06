@@ -2,18 +2,20 @@
 # Purpose: Drop Table (data + metadata, with confirmation)
 
 drop_table() {
-    read -p "Table name: " tb
-    validate_name "$tb" || return
+    local name real ans
+    read -r -p "Table name: " name || return
+    validate_name "$name" || return
 
-    if [[ ! -f $tb ]]; then
-        echo "Table not found"
+    real=$(find_ci . "$name")
+    if [[ -z $real ]]; then
+        echo "Table '$name' not found"
         return
     fi
 
-    read -p "Are you sure you want to drop $tb (y/n)? " ans
+    read -r -p "Are you sure you want to drop '$real' (y/n)? " ans || return
     if [[ $ans == [Yy] ]]; then
-        rm "$tb" ".${tb}_metadata"
-        echo "Table dropped"
+        rm -f "$real" ".${real}_metadata"
+        echo "Table '$real' dropped"
     else
         echo "Cancelled"
     fi

@@ -1,31 +1,35 @@
 #!/usr/bin/bash
-# Purpose: Create Table (ask name, columns, datatype, PK once)
+# Purpose: Create Table (name, columns, datatype, optional primary key)
 
 create_table() {
+    local t meta existing n i cname ctype pk a tmp pk_set=0
+    local PS3
+
     read -r -p "Table name: " t || return
     validate_name "$t" || return
+    meta=".${t}_metadata"
 
-    local meta=".${t}_metadata"
-    if [[ -e $t || -e $meta ]]; then
-        echo "Table '$t' already exists"
+    existing=$(find_ci . "$t")
+    if [[ -n $existing || -e $meta ]]; then
+        echo "Table '${existing:-$t}' already exists"
         return
     fi
 
     read -r -p "Number of columns: " n || return
     [[ $n =~ ^[1-9][0-9]*$ ]] || { echo "Invalid number"; return; }
 
-    local PS3
-    local i cname ctype pk a tmp pk_set=0 names=()
-    tmp=$(mktemp)
-
+    tmp=$(mktemp)                     
     for (( i=1; i<=n; i++ )); do
+
         while true; do
             read -r -p "Column $i name: " cname || { rm -f "$tmp"; return; }
             validate_name "$cname" || continue
-            [[ " ${names[*]} " == *" $cname "* ]] && { echo "Duplicate column"; continue; }
+            if [[ -n $(col_index "$tmp" "$cname") ]]; then
+                echo "Duplicate column"
+                continue
+            fi
             break
         done
-        names+=("$cname")
 
         PS3="Type of $cname> "
         ctype=""
@@ -36,7 +40,7 @@ create_table() {
         [[ -n $ctype ]] || { rm -f "$tmp"; return; }
 
         pk=""
-        if (( !pk_set )); then
+        if [[ $pk_set -eq 0 ]]; then
             while true; do
                 read -r -p "Make '$cname' the primary key? (y/n): " a || { rm -f "$tmp"; return; }
                 case $a in
@@ -46,20 +50,13 @@ create_table() {
                 esac
             done
         fi
-
         echo "$cname:$ctype:$pk" >> "$tmp"
     done
 
-    if (( !pk_set )); then
-        echo "A primary key is required. Table creation failed."
-        rm -f "$tmp"
-        return
-    fi
-
-    if mv "$tmp" "$meta" && touch "$t"; then
-        echo "Table '$t' created"
-    else
-        echo "Failed to create table '$t'"
-        rm -f "$tmp" "$meta" "$t"
+    mv "$tmp" "$meta"
+    touch "$t"
+    echo "Table '$t' created"
+    if [[ $pk_set -eq 0 ]]; then
+        echo "Note: the table has no primary key (duplicate rows are allowed)"
     fi
 }

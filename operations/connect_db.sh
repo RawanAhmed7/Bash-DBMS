@@ -1,11 +1,17 @@
-#! /usr/bin/bash
-
+#!/usr/bin/bash
+# Purpose: Connect To Database (opens the table menu)
 
 connect_db() {
-    read -p "Database name: " name
-    if validate_name "$name" && [[ -d "$DB_ROOT/$name" ]]; then
-        ( cd "$DB_ROOT/$name" && db_menu "$DB_ROOT/$name" )
-    else
+    local name real
+    read -r -p "Database name: " name || return
+    validate_name "$name" || return
+
+    real=$(find_ci "$DB_ROOT" "$name")
+    if [[ -z $real ]]; then
         echo "Database '$name' not found"
+        return
     fi
+
+    echo "Connected to '$real'"
+    ( cd "$DB_ROOT/$real" && db_menu "$DB_ROOT/$real" )
 }

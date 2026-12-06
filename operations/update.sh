@@ -1,111 +1,122 @@
 #!/usr/bin/bash
-# Purpose: UPDATE table SET col=value WHERE col=value (any column)
+# Purpose: UPDATE table SET col=value WHERE col=value  (the value can be NULL)
 
 update_table() {
-    read -r -p "Table name: " tb
-    validate_name "$tb" || return
+    local tb meta header
+    read -r -p "Table name: " tb || return
+    resolve_table "$tb" || return
+    tb=$TABLE
+    meta=".${tb}_metadata"
+    header=$(cut -d: -f1 "$meta" | paste -sd:)
 
-    if [[ ! -f $tb ]]; then
-        echo "Table not found"
-        return
-    fi
     if [[ ! -s $tb ]]; then
         echo "No data"
         return
     fi
 
-    local meta=".${tb}_metadata"
-    local -a names=() types=()
-    local n t p pkcol=0 i=0
+    local types=() n t p pkcol=0 i=0
     while IFS=: read -r n t p; do
-        names+=("$n")
         types+=("$t")
-        i=$((i+1))
-        [[ $p == "PK" ]] && pkcol=$i
+        i=$((i + 1))
+        if [[ $p == "PK" ]]; then
+            pkcol=$i
+        fi
     done < "$meta"
 
-    local header
-    header=$(IFS=:; echo "${names[*]}")
-
-    # WHERE: which column and which value
-    read -r -p "WHERE column: " wcol
-    local wc=0
-    for i in "${!names[@]}"; do
-        [[ ${names[$i]} == "$wcol" ]] && wc=$((i+1))
-    done
-    if [[ $wc -eq 0 ]]; then
-        echo "Column not found"
+    local wcol wn wname wv count rows
+    read -r -p "WHERE column: " wcol || return
+    wcol=$(trim "$wcol")
+    wn=$(col_index "$meta" "$wcol")
+    if [[ -z $wn ]]; then
+        echo "Column '$wcol' not found"
         return
     fi
+    wname=$(col_name "$meta" "$wn")
 
-    read -r -p "WHERE $wcol = " wv
+    read -r -p "WHERE $wname = (value, or NULL): " wv || return
+    wv=$(trim "$wv")
+    if [[ -z $wv ]]; then
+        echo "Value required (type NULL to match empty values)"
+        return
+    fi
+    if is_null_input "$wv"; then
+        wv=""
+    fi
 
-    local count
-    count=$(WV="$wv" awk -F: -v c="$wc" '$c==ENVIRON["WV"]{n++} END{print n+0}' "$tb")
-    if [[ $count -eq 0 ]]; then
+    rows=$(awk -F: -v c="$wn" -v v="$wv" '$c "" == v ""' "$tb")
+    if [[ -z $rows ]]; then
         echo "No match"
         return
     fi
+    count=$(echo "$rows" | wc -l)
 
     echo "Matching rows ($count):"
-    { echo "$header"; WV="$wv" awk -F: -v c="$wc" '$c==ENVIRON["WV"]' "$tb"; } | column -t -s:
+    print_table "$header" "$rows"
 
-    # SET: which column and the new value ---
-    read -r -p "SET column: " scol
-    local sc=0
-    for i in "${!names[@]}"; do
-        [[ ${names[$i]} == "$scol" ]] && sc=$((i+1))
-    done
-    if [[ $sc -eq 0 ]]; then
-        echo "Column not found"
+    # ---- SET: which column and the new value
+    local scol sc type new
+    read -r -p "SET column: " scol || return
+    scol=$(trim "$scol")
+    sc=$(col_index "$meta" "$scol")
+    if [[ -z $sc ]]; then
+        echo "Column '$scol' not found"
         return
     fi
-    local type=${types[$((sc-1))]}
+    type=${types[sc-1]}
 
-    read -r -p "New value ($type): " new
-    if [[ -z $new ]]; then
-        echo "Value cannot be empty"
-        return
-    fi
+    read -r -p "New value ($type, Enter = NULL): " new || return
     if [[ $new == *:* ]]; then
         echo "Value cannot contain ':'"
         return
     fi
-    if ! validate_type "$new" "$type"; then
+    if is_null_input "$new"; then
+        if [[ $sc -eq $pkcol ]]; then
+            echo "Primary key cannot be NULL"
+            return
+        fi
+        new=""
+    elif ! validate_type "$new" "$type"; then
         echo "Invalid value, expected $type"
         return
     fi
 
-    # PK rules: only when we are changing the PK column 
     if [[ $sc -eq $pkcol ]]; then
         if [[ $count -gt 1 ]]; then
             echo "Cannot set the same PK value on $count rows"
             return
         fi
         local oldpk
-        oldpk=$(WV="$wv" awk -F: -v w="$wc" -v p="$pkcol" '$w==ENVIRON["WV"]{print $p}' "$tb")
+        oldpk=$(awk -F: -v w="$wn" -v v="$wv" -v p="$pkcol" '$w "" == v "" {print $p}' "$tb")
         if [[ $new != "$oldpk" ]] && pk_exists "$tb" "$pkcol" "$new"; then
             echo "PK already exists"
             return
         fi
     fi
 
-    # confirm when more than one row will change 
     if [[ $count -gt 1 ]]; then
-        read -r -p "Update $count rows (y/n)? " ans
+        local ans
+        read -r -p "Update $count rows (y/n)? " ans || return
         if [[ $ans != [Yy] ]]; then
             echo "Cancelled"
             return
         fi
     fi
 
-    # apply: write to tmp then mv (the original is safe if interrupted) 
-    WV="$wv" NV="$new" awk -F: -v OFS=: -v wc="$wc" -v sc="$sc" \
-        '$wc==ENVIRON["WV"]{$sc=ENVIRON["NV"]}1' "$tb" > "$tb.tmp" \
-        && mv "$tb.tmp" "$tb"
+    awk -F: -v OFS=: -v w="$wn" -v v="$wv" -v s="$sc" -v nv="$new" \
+        '$w "" == v "" {$s = nv} 1' "$tb" > "$tb.tmp"
 
+    if grep -qE '^:*$' "$tb.tmp"; then
+        rm -f "$tb.tmp"
+        echo "Update cancelled: a row cannot have all values NULL"
+        return
+    fi
+    mv "$tb.tmp" "$tb"
+    
     echo "$count row(s) updated:"
     local key=$wv
-    [[ $sc -eq $wc ]] && key=$new
-    { echo "$header"; WV="$key" awk -F: -v c="$wc" '$c==ENVIRON["WV"]' "$tb"; } | column -t -s:
+    if [[ $sc -eq $wn ]]; then
+        key=$new                        
+    fi
+    rows=$(awk -F: -v c="$wn" -v v="$key" '$c "" == v ""' "$tb")
+    print_table "$header" "$rows"
 }

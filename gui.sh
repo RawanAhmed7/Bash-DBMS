@@ -1,332 +1,224 @@
 #!/usr/bin/bash
-# File   : gui.sh
-# Purpose: Zenity GUI for the Bash DBMS (same storage format as the CLI)
 shopt -s extglob
 
 BASE="$(dirname "$(realpath "$0")")"
-DB_ROOT="$BASE/databases"
+DB_ROOT="${DB_ROOT:-$BASE/databases}"
 mkdir -p "$DB_ROOT"
-source "$BASE/lib/validate.sh"
 
-TITLE="Bash DBMS"
-command -v zenity >/dev/null || { echo "Install zenity first"; exit 1; }
-[[ -n $DISPLAY || -n $WAYLAND_DISPLAY ]] || { echo "No graphical session found"; exit 1; }
+if ! command -v zenity >/dev/null 2>&1; then
+    echo "Zenity is required. Install it with: sudo apt install zenity"
+    exit 1
+fi
 
-# ================= helpers =================
-info()    { zenity --info     --title="$TITLE" --width=320 --text="$1"; }
-error()   { zenity --error    --title="$TITLE" --width=320 --text="$1"; }
-ask()     { zenity --entry    --title="$TITLE" --width=320 --text="$1"; }   # exit 1 on Cancel
-confirm() { zenity --question --title="$TITLE" --width=320 --text="$1"; }
+if ! command -v perl >/dev/null 2>&1; then
+    echo "Perl is required. Install it with: sudo apt install perl"
+    exit 1
+fi
 
-pick_from() {   # pick_from <text> <item>...   -> prints chosen item
-    local text="$1"; shift
-    zenity --list --title="$TITLE" --text="$text" --column="Choose" \
-           --width=350 --height=350 "$@"
-}
+APP="Bash DBMS"
+OUT_FILE=$(mktemp)
+LOAD_DIR=$(mktemp -d)
+trap 'rm -rf "$OUT_FILE" "$LOAD_DIR"' EXIT
 
-pick_db() {
-    local dbs=() d
-    for d in "$DB_ROOT"/*/; do [[ -d $d ]] && dbs+=("$(basename "$d")"); done
-    (( ${#dbs[@]} )) || { error "No databases yet"; return 1; }
-    pick_from "$1" "${dbs[@]}"
-}
+flush_output() {
+    local text
+    text=$(<"$OUT_FILE")
+    : > "$OUT_FILE"
+    [[ -n $text ]] || return 0
 
-pick_table() {   # runs inside the connected database folder
-    local ts=() f
-    for f in *; do [[ -f $f ]] && ts+=("$f"); done
-    (( ${#ts[@]} )) || { error "No tables in this database"; return 1; }
-    pick_from "$1" "${ts[@]}"
-}
-
-# load_meta <table> -> fills META_NAMES, META_TYPES, META_PKS
-load_meta() {
-    META_NAMES=(); META_TYPES=(); META_PKS=()
-    local n ty pk
-    while IFS=: read -r n ty pk; do
-        META_NAMES+=("$n"); META_TYPES+=("$ty"); META_PKS+=("$pk")
-    done < ".${1}_metadata"
-}
-
-pk_index() {   # prints the PK column number (1-based) of the loaded meta
-    local i
-    for i in "${!META_PKS[@]}"; do
-        [[ ${META_PKS[i]} == PK ]] && { echo $((i+1)); return 0; }
-    done
-    return 1
-}
-
-# find_row <table> <col_number> <value> -> prints the first matching row
-find_row() {
-    V="$3" awk -F: -v c="$2" '$c==ENVIRON["V"]{print; exit}' "$1"
-}
-
-# show_grid <title>  (column names in GRID_COLS, cells on stdin, one per line)
-show_grid() {
-    local args=() c cells=()
-    for c in "${GRID_COLS[@]}"; do args+=(--column="$c"); done
-    mapfile -t cells
-    zenity --list --title="$1" "${args[@]}" "${cells[@]}" \
-           --width=700 --height=450 >/dev/null
-}
-
-# ================= database operations =================
-create_db_gui() {
-    local name
-    name=$(ask "Database name:") || return
-    validate_name "$name" || { error "Invalid name: letters, digits and _ only, not starting with a digit"; return; }
-    [[ -d "$DB_ROOT/$name" ]] && { error "Database '$name' already exists"; return; }
-    mkdir "$DB_ROOT/$name" && info "Database '$name' created"
-}
-
-list_dbs_gui() {
-    local dbs=() d
-    for d in "$DB_ROOT"/*/; do [[ -d $d ]] && dbs+=("$(basename "$d")"); done
-    (( ${#dbs[@]} )) || { info "No databases yet"; return; }
-    pick_from "Databases" "${dbs[@]}" >/dev/null
-}
-
-connect_db_gui() {
-    local name
-    name=$(pick_db "Connect to:") || return
-    ( table_menu "$DB_ROOT/$name" )       # subshell: cd is discarded on exit
-}
-
-drop_db_gui() {
-    local name
-    name=$(pick_db "Choose the database to drop:") || return
-    if confirm "Delete database '$name' and all its tables?"; then
-        if rm -r "$DB_ROOT/$name"; then info "Database '$name' dropped"
-        else error "Failed to drop '$name'"; fi
+    if [[ $text == *$'\n'* ]]; then
+        printf '%s\n' "$text" | zenity --text-info --title="$APP" --font="monospace 11" \
+            --width=560 --height=380 --ok-label="Close" 2>/dev/null
     else
-        info "Drop of '$name' cancelled"
+        zenity --info --title="$APP" --no-markup --text="$text" --width=380 2>/dev/null
     fi
+    return 0
 }
 
-# ================= table operations =================
-create_table_gui() {
-    local t n i cname ctype pk tmp meta pk_set=0 names=()
-    t=$(ask "Table name:") || return
-    validate_name "$t" || { error "Invalid table name"; return; }
-    meta=".${t}_metadata"
-    [[ -e $t || -e $meta ]] && { error "Table '$t' already exists"; return; }
+gui_menu() {
+    local __var=$1 __text __choice
+    shift
+    __text=${PS3%> }
 
-    n=$(ask "Number of columns:") || return
-    [[ $n == +([0-9]) && $n -gt 0 ]] || { error "Invalid number"; return; }
+    flush_output
+    __choice=$(zenity --list --hide-header --title="$APP" --no-markup --text="$__text" \
+        --column="Option" --width=380 --height=420 "$@" 2>/dev/null) || {
+        printf -v "$__var" '%s' ""
+        return 1
+    }
+    printf -v "$__var" '%s' "$__choice"
+}
 
-    tmp=$(mktemp)
-    for (( i=1; i<=n; i++ )); do
-        while true; do
-            cname=$(ask "Column $i name:") || { rm -f "$tmp"; return; }
-            validate_name "$cname" || { error "Invalid column name"; continue; }
-            [[ " ${names[*]} " == *" $cname "* ]] && { error "Duplicate column"; continue; }
-            break
-        done
-        names+=("$cname")
+pick_one() {
+    local text=$1
+    shift
+    zenity --list --hide-header --title="$APP" --no-markup --text="$text" \
+        --column="Name" --width=380 --height=400 "$@" 2>/dev/null
+}
 
-        ctype=$(pick_from "Type of '$cname':" int str) || { rm -f "$tmp"; return; }
+columns_of() {
+    local meta=".${tb:-$TABLE}_metadata"
+    [[ -f $meta ]] || meta=".${TABLE}_metadata"
+    [[ -f $meta ]] || return 1
+    cut -d: -f1 "$meta"
+}
 
-        pk=""
-        if (( !pk_set )); then
-            if (( i == n )); then
-                info "No primary key chosen yet, so '$cname' will be the primary key."
-                pk="PK"; pk_set=1
-            elif confirm "Make '$cname' the primary key?"; then
-                pk="PK"; pk_set=1
+read() {
+    local prompt="" var="" i text answer pending
+    local -a args=("$@") items
+
+    for (( i = 0; i < ${#args[@]}; i++ )); do
+        case ${args[i]} in
+            -p) prompt=${args[i+1]}; i=$((i + 1)) ;;
+            -*) ;;
+            *)  var=${args[i]} ;;
+        esac
+    done
+
+    if [[ -z $prompt ]]; then
+        builtin read "$@"
+        return
+    fi
+
+    pending=$(<"$OUT_FILE")
+    if [[ $pending == *$'\n'* ]]; then
+        flush_output
+        pending=""
+    else
+        : > "$OUT_FILE"
+    fi
+
+    text=${prompt//" (y/n)"/}
+    text=${text%": "}
+    text=${text% }
+    [[ -n $pending ]] && text="$pending"$'\n\n'"$text"
+
+    case $prompt in
+        *"(y/n)"*)
+            if zenity --question --title="$APP" --no-markup --text="$text" \
+                --ok-label="Yes" --cancel-label="No" --width=380 2>/dev/null; then
+                answer=y
+            else
+                answer=n
             fi
-        fi
-        echo "$cname:$ctype:$pk" >> "$tmp"
-    done
+            ;;
 
-    if mv "$tmp" "$meta" && touch "$t"; then
-        info "Table '$t' created"
-    else
-        error "Failed to create table '$t'"; rm -f "$tmp" "$meta" "$t"
-    fi
-}
+        "Datatype (int/str): ")
+            answer=$(pick_one "$text" int str) || return 1
+            [[ -n $answer ]] || return 1
+            ;;
 
-list_tables_gui() {
-    local ts=() f
-    for f in *; do [[ -f $f ]] && ts+=("$f"); done
-    (( ${#ts[@]} )) || { info "No tables"; return; }
-    pick_from "Tables" "${ts[@]}" >/dev/null
-}
-
-drop_table_gui() {
-    local t
-    t=$(pick_table "Table to drop:") || return
-    if confirm "Delete table '$t'?"; then
-        if rm -f -- "$t" ".${t}_metadata"; then info "Table '$t' dropped"
-        else error "Failed to drop '$t'"; fi
-    else
-        info "Drop of '$t' cancelled"
-    fi
-}
-
-insert_gui() {
-    local t i v values=()
-    t=$(pick_table "Insert into:") || return
-    [[ -f ".${t}_metadata" ]] || { error "Metadata for '$t' not found"; return; }
-    load_meta "$t"
-
-    for i in "${!META_NAMES[@]}"; do
-        while true; do
-            v=$(ask "${META_NAMES[i]} (${META_TYPES[i]}):") || return
-            validate_type "$v" "${META_TYPES[i]}" || { error "Invalid ${META_TYPES[i]} value"; continue; }
-            if [[ ${META_PKS[i]} == PK ]] && pk_exists "$t" $((i+1)) "$v"; then
-                error "Primary key '$v' already exists"; continue
+        "Table name: ")
+            answer=""
+            if [[ ${FUNCNAME[1]} != create_table ]]; then
+                mapfile -t items < <(list_tables)
+                if [[ ${items[0]} != "No tables" ]]; then
+                    answer=$(pick_one "$text" "${items[@]}") || return 1
+                    [[ -n $answer ]] || return 1
+                fi
             fi
-            break
-        done
-        values+=("$v")
-    done
-    ( IFS=:; echo "${values[*]}" ) >> "$t"
-    info "Row inserted into '$t'"
+            if [[ -z $answer ]]; then
+                answer=$(zenity --entry --title="$APP" --no-markup --text="$text" --width=380 2>/dev/null) || return 1
+            fi
+            ;;
+
+        "Database name: ")
+            answer=""
+            if [[ ${FUNCNAME[1]} != create_db ]]; then
+                mapfile -t items < <(list_dbs)
+                if [[ ${items[0]} != "No databases yet" ]]; then
+                    answer=$(pick_one "$text" "${items[@]}") || return 1
+                    [[ -n $answer ]] || return 1
+                fi
+            fi
+            if [[ -z $answer ]]; then
+                answer=$(zenity --entry --title="$APP" --no-markup --text="$text" --width=380 2>/dev/null) || return 1
+            fi
+            ;;
+
+        "WHERE column: "|"SET column: "|"Column to drop: ")
+            answer=""
+            mapfile -t items < <(columns_of)
+            if (( ${#items[@]} > 0 )); then
+                answer=$(pick_one "$text" "${items[@]}") || return 1
+                [[ -n $answer ]] || return 1
+            else
+                answer=$(zenity --entry --title="$APP" --no-markup --text="$text" --width=380 2>/dev/null) || return 1
+            fi
+            ;;
+
+        "Column names"*)
+            mapfile -t items < <(columns_of)
+            if (( ${#items[@]} > 0 )); then
+                local -a rows=()
+                for i in "${items[@]}"; do rows+=(FALSE "$i"); done
+                answer=$(zenity --list --checklist --title="$APP" --no-markup \
+                    --text="Select the columns to display" --column="" --column="Column" \
+                    --separator="," --width=380 --height=400 "${rows[@]}" 2>/dev/null) || return 1
+            else
+                answer=$(zenity --entry --title="$APP" --no-markup --text="$text" --width=380 2>/dev/null) || return 1
+            fi
+            ;;
+
+        *)
+            answer=$(zenity --entry --title="$APP" --no-markup --text="$text" --width=380 2>/dev/null) || return 1
+            ;;
+    esac
+
+    printf -v "$var" '%s' "$answer"
 }
 
-# ---------- select ----------
-select_gui() {
-    local t mode
-    t=$(pick_table "Select from:") || return
-    [[ -f ".${t}_metadata" ]] || { error "Metadata for '$t' not found"; return; }
-    [[ -s $t ]] || { info "Table '$t' is empty"; return; }
-    load_meta "$t"
-
-    while true; do
-        mode=$(pick_from "Select from '$t':" "All rows" "By PK" "Some columns" "Back") || return
-        case $mode in
-            "All rows")     select_all "$t" ;;
-            "By PK")        select_by_pk "$t" ;;
-            "Some columns") select_cols "$t" ;;
-            "Back")         return ;;
-        esac
-    done
+load_script() {
+    local rel=$1
+    mkdir -p "$LOAD_DIR/$(dirname "$rel")"
+    perl -0pe 's/^([ \t]*)select\s+(\w+)\s+in\s+((?:[^\n\\]|\\\n)*)/$1while gui_menu $2 $3/mg' "$BASE/$rel" > "$LOAD_DIR/$rel"
+    source "$LOAD_DIR/$rel"
 }
 
-select_all() {
-    GRID_COLS=("${META_NAMES[@]}")
-    awk -F: '{for(i=1;i<=NF;i++) print $i}' "$1" | show_grid "$1 - all rows"
-}
+load_script lib/validate.sh
+for f in "$BASE"/operations/*.sh; do
+    load_script "operations/$(basename "$f")"
+done
+load_script db_menu.sh
 
-select_by_pk() {
-    local t="$1" pkc val row
-    pkc=$(pk_index) || { error "This table has no PK"; return; }
-    val=$(ask "${META_NAMES[pkc-1]} value:") || return
-    row=$(find_row "$t" "$pkc" "$val")
-    [[ -n $row ]] || { error "No row with ${META_NAMES[pkc-1]} = $val"; return; }
-    GRID_COLS=("${META_NAMES[@]}")
-    echo "$row" | awk -F: '{for(i=1;i<=NF;i++) print $i}' | show_grid "$t - row $val"
-}
+print_table() {
+    local header=$1 rows=$2 ncols pending i width
+    local -a hdr cols cells
 
-select_cols() {
-    local t="$1" chosen sel=() idx=() name i
-    chosen=$(zenity --list --multiple --separator=":" --title="$TITLE" \
-             --text="Choose the columns to show:" --column="Column" \
-             --width=350 --height=350 "${META_NAMES[@]}") || return
-    IFS=: read -ra sel <<< "$chosen"
-    (( ${#sel[@]} )) || { error "No column chosen"; return; }
-
-    for name in "${sel[@]}"; do
-        for i in "${!META_NAMES[@]}"; do
-            [[ ${META_NAMES[i]} == "$name" ]] && idx+=($((i+1)))
-        done
-    done
-
-    GRID_COLS=("${sel[@]}")
-    awk -F: -v list="$(IFS=,; echo "${idx[*]}")" \
-        'BEGIN{n=split(list,a,",")} {for(i=1;i<=n;i++) print $(a[i])}' "$t" \
-        | show_grid "$t - selected columns"
-}
-
-# ---------- delete ----------
-delete_gui() {
-    local t pkc val tmp
-    t=$(pick_table "Delete from:") || return
-    [[ -f ".${t}_metadata" ]] || { error "Metadata for '$t' not found"; return; }
-    load_meta "$t"
-    pkc=$(pk_index) || { error "This table has no PK"; return; }
-
-    val=$(ask "${META_NAMES[pkc-1]} of the row to delete:") || return
-    [[ -n $(find_row "$t" "$pkc" "$val") ]] || { error "No row with ${META_NAMES[pkc-1]} = $val"; return; }
-
-    if confirm "Delete the row with ${META_NAMES[pkc-1]} = $val?"; then
-        tmp=$(mktemp)
-        V="$val" awk -F: -v c="$pkc" '$c!=ENVIRON["V"]' "$t" > "$tmp" && mv "$tmp" "$t"
-        info "Row deleted"
-    else
-        info "Delete cancelled"
-    fi
-}
-
-# ---------- update ----------
-update_gui() {
-    local t pkc val row col ci old new tmp i
-    t=$(pick_table "Update table:") || return
-    [[ -f ".${t}_metadata" ]] || { error "Metadata for '$t' not found"; return; }
-    load_meta "$t"
-    pkc=$(pk_index) || { error "This table has no PK"; return; }
-
-    val=$(ask "${META_NAMES[pkc-1]} of the row to update:") || return
-    row=$(find_row "$t" "$pkc" "$val")
-    [[ -n $row ]] || { error "No row with ${META_NAMES[pkc-1]} = $val"; return; }
-
-    col=$(pick_from "Column to update:" "${META_NAMES[@]}") || return
-    for i in "${!META_NAMES[@]}"; do
-        [[ ${META_NAMES[i]} == "$col" ]] && ci=$((i+1))
-    done
-    old=$(echo "$row" | cut -d: -f"$ci")
-
-    while true; do
-        new=$(ask "New value for '$col' (${META_TYPES[ci-1]}), current: $old") || return
-        validate_type "$new" "${META_TYPES[ci-1]}" || { error "Invalid ${META_TYPES[ci-1]} value"; continue; }
-        if (( ci == pkc )) && [[ $new != "$old" ]] && pk_exists "$t" "$pkc" "$new"; then
-            error "Primary key '$new' already exists"; continue
-        fi
-        break
+    IFS=: builtin read -ra hdr <<< "$header"
+    ncols=${#hdr[@]}
+    for i in "${hdr[@]}"; do
+        cols+=(--column="$i")
     done
 
-    tmp=$(mktemp)
-    V="$val" NV="$new" awk -F: -v OFS=: -v c="$pkc" -v u="$ci" \
-        '$c==ENVIRON["V"]{$u=ENVIRON["NV"]} 1' "$t" > "$tmp" && mv "$tmp" "$t"
-    info "Row updated"
+    mapfile -t cells < <(printf '%s\n' "$rows" | awk -F: -v n="$ncols" '
+        { for (i = 1; i <= n; i++) print ($i == "" ? "NULL" : $i) }')
+
+    pending=$(<"$OUT_FILE")
+    : > "$OUT_FILE"
+
+    width=$(( ncols * 150 + 100 ))
+    (( width < 480 )) && width=480
+    (( width > 1100 )) && width=1100
+
+    zenity --list --title="$APP" --no-markup --text="$pending" "${cols[@]}" \
+        --width=$width --height=420 --ok-label="Close" --cancel-label="Back" \
+        -- "${cells[@]}" >/dev/null 2>&1
+    return 0
 }
 
-# ================= menus =================
-table_menu() {
-    cd "$1" || return
-    local choice
-    while true; do
-        choice=$(zenity --list --title="$TITLE - $(basename "$1")" --text="Table Menu" \
-                 --column="Action" "Create Table" "List Tables" "Drop Table" \
-                 "Insert into Table" "Select From Table" "Delete From Table" \
-                 "Update Table" "Back" --width=350 --height=420) || return
-        case $choice in
-            "Create Table")      create_table_gui ;;
-            "List Tables")       list_tables_gui ;;
-            "Drop Table")        drop_table_gui ;;
-            "Insert into Table") insert_gui ;;
-            "Select From Table") select_gui ;;
-            "Delete From Table") delete_gui ;;
-            "Update Table")      update_gui ;;
-            "Back")              return ;;
-        esac
-    done
+run_op() {
+    "$@" >> "$OUT_FILE"
+    flush_output
 }
 
-main_menu() {
-    local choice
-    while true; do
-        choice=$(zenity --list --title="$TITLE" --text="Main Menu" \
-                 --column="Action" "Create Database" "List Databases" \
-                 "Connect To Database" "Drop Database" "Exit" \
-                 --width=350 --height=350) || exit 0
-        case $choice in
-            "Create Database")     create_db_gui ;;
-            "List Databases")      list_dbs_gui ;;
-            "Connect To Database") connect_db_gui ;;
-            "Drop Database")       drop_db_gui ;;
-            "Exit")                exit 0 ;;
-        esac
-    done
-}
-
-main_menu
+while PS3="Main Menu> " gui_menu opt "Create Database" "List Databases" "Connect To Database" "Drop Database" "Exit"
+do
+    case $opt in
+        "Create Database")      run_op create_db ;;
+        "List Databases")       run_op list_dbs ;;
+        "Connect To Database")  run_op connect_db ;;
+        "Drop Database")        run_op drop_db ;;
+        "Exit")                 break ;;
+    esac
+done
