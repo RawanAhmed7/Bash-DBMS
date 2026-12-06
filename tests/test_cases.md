@@ -146,11 +146,4 @@ Sample data used in the Select / Update / Delete tests:
 | 7.6 | List Tables | database with tables | Table names listed, metadata files hidden | `empty`, `students` | Pass | |
 | 7.7 | List Tables | no tables | Message | `No tables` | Pass | |
 
-## 8. Known behaviors (not bugs, documented on purpose)
 
-| # | Case | Behavior |
-|---|---|---|
-| 8.1 | `01` and `1` | Update and Delete treat them as the same number, Select by PK treats them as different values |
-| 8.2 | Negative numbers | Accepted by the `int` type |
-| 8.3 | Metadata file deleted by hand | Select / Update / Delete print a system error and do not change any data |
-| 8.4 | Data file edited by hand with an empty line | Select shows an empty row |
