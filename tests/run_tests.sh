@@ -9,19 +9,17 @@ source "$ROOT/lib/validate.sh"
 for f in "$ROOT"/operations/*.sh; do source "$f"; done
 source "$ROOT/db_menu.sh"
 
-# `column` is part of util-linux; imitate it (it merges repeated ':') if missing
 command -v column >/dev/null || column() { tr -s ':' | sed 's/:/ | /g'; }
 
 pass=0; fail=0
-check() {   # check <description> <condition-result: 0 = ok>
+check() {  
     if [[ $2 -eq 0 ]]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; echo "      output was: ${OUT:0:300}"; fi
 }
 has()    { [[ $OUT == *"$1"* ]]; }
 hasnt()  { [[ $OUT != *"$1"* ]]; }
-t()      { check "$1" $?; }      # t <desc> after a test command
+t()      { check "$1" $?; }      
 
-run() { local fn=$1; shift; OUT=$(printf "$@" | "$fn" 2>&1); }   # run <function> <printf-input...>
-
+run() { local fn=$1; shift; OUT=$(printf "$@" | "$fn" 2>&1); }   
 mkdir -p "$DB_ROOT/school"
 cd "$DB_ROOT/school" || exit 1
 
