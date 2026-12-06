@@ -106,7 +106,7 @@ Both interfaces use the same scripts and the same `databases/` directory, so dat
 | Select From Table | Displays rows (see below) |
 | Delete From Table | Removes rows matching a condition, after confirmation |
 | Update Table | Changes a column value for rows matching a condition |
-| Alter Table | Adds a column, drops a column, or renames the table |
+| Alter Table | Adds a column, drops a column, rename the database, or renames the table |
 | Back | Returns to the main menu |
 
 ### Select modes
@@ -179,7 +179,7 @@ Bash-DBMS/
     insert_into_table.sh    select_table.sh  update_table.sh    delete_from_table.sh
   tests/
     run_tests.sh            automated test suite
-    Bash_DBMS_Test_Cases.docx   written test cases
+    test_cases.md   written test cases
 ```
 
 The graphical interface does not duplicate any logic. It loads the same scripts as the terminal version and replaces the terminal prompts, menus, and table output with Zenity dialogs.
