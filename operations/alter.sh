@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# Purpose: Alter Table (add column(s), drop column(s), rename table)
+# Purpose: Alter Table (add column(s), drop column(s), rename table, rename database)
 
 alter_show_columns() {
     echo "Columns of '$1':"
@@ -22,7 +22,7 @@ alter_add_column() {
 
     PS3="Type of $cname> "
     ctype=""
-    select ctype in int float str; do
+    select ctype in int str; do
         [[ -n $ctype ]] && break
         echo "Invalid choice"
     done
@@ -114,6 +114,7 @@ alter_rename_table() {
     read -r -p "New table name: " new || return 1
     validate_name "$new" || return 1
     [[ $new == "$old" ]] && { echo "The new name is the same as the old name"; return 1; }
+
     existing=$(find_ci . "$new")
     if [[ -n $existing && $existing != "$old" ]] || [[ -e ".${new}_metadata" ]]; then
         echo "Table '${existing:-$new}' already exists"
@@ -130,6 +131,32 @@ alter_rename_table() {
     echo "Table '$old' renamed to '$new'"
 }
 
+alter_rename_database() {
+    local old parent new existing
+    old=$(basename "$PWD")
+    parent=$(dirname "$PWD")
+
+    read -r -p "New database name: " new || return 1
+    validate_name "$new" || return 1
+    [[ $new == "$old" ]] && { echo "The new name is the same as the old name"; return 1; }
+
+    existing=$(find_ci "$parent" "$new")
+    if [[ -n $existing && $existing != "$old" ]]; then
+        echo "Database '$existing' already exists"
+        return 1
+    fi
+
+    cd "$parent" || return 1
+    if ! mv -- "$old" "$new"; then
+        cd "$old" || return 1
+        echo "Rename failed"
+        return 1
+    fi
+    cd "$new" || return 1
+    ALTER_NEWDB=$new
+    echo "Database '$old' renamed to '$new'"
+}
+
 alter_table() {
     local tb
     read -r -p "Table name: " tb || return
@@ -137,7 +164,7 @@ alter_table() {
     tb=$TABLE
 
     local PS3="Alter> " choice a
-    select choice in "Add column(s)" "Drop column(s)" "Rename table" "Show columns" "Back"
+    select choice in "Add column(s)" "Drop column(s)" "Rename table" "Show columns" "Rename database" "Back"
     do
         case $choice in
             "Add column(s)")
@@ -157,6 +184,9 @@ alter_table() {
             "Show columns")
                 alter_show_columns "$tb"
                 ;;
+            "Rename database")
+                alter_rename_database
+                ;;
             "Back")
                 break
                 ;;
@@ -166,4 +196,3 @@ alter_table() {
         esac
     done
 }
-
