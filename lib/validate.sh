@@ -62,7 +62,7 @@ find_ci() {
     local dir=$1 wanted entry
     wanted=$(to_lower "$2")
 
-    for entry in $(ls "$dir"); do                 # ls does not show hidden files
+    for entry in $(ls "$dir"); do                 
         if [[ $(to_lower "$entry") == "$wanted" ]]; then
             echo "$entry"
             return 0
